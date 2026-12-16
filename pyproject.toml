@@ -1,0 +1,24 @@
+[project]
+name = "agentic-ai-chatbot"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Naman Kansal", email = "namankansal32@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "ipykernel>=7.4.0",
+    "langchain-tavily>=0.2.18",
+    "langchain[google-genai]>=1.7.0",
+    "langgraph>=1.3.3",
+    "langsmith>=0.17.0",
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+agentic-ai-chatbot = "agentic_ai_chatbot:main"
+
+[build-system]
+requires = ["uv_build>=0.13.16,<0.14.0"]
+build-backend = "uv_build"
