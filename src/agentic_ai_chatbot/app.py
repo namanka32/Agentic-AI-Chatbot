@@ -20,11 +20,59 @@ from langchain_tavily import TavilySearch
 search_tool = TavilySearch(max_results=2, topic='general')
 tools = [search_tool]
 
-
 model_with_tools = model.bind_tools(tools)
 
-## React Agent
+## Make database connection to save checkpoint
+import os
+import libsql
 
+class IterableCursor:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def __iter__(self):
+        return iter(self._cursor.fetchall())
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if hasattr(self._cursor, "close"):
+            self._cursor.close()
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+
+class IterableConnection:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def cursor(self, *args, **kwargs):
+        return IterableCursor(self._conn.cursor(*args, **kwargs))
+
+    def execute(self, *args, **kwargs):
+        return IterableCursor(self._conn.execute(*args, **kwargs))
+
+    def executemany(self, *args, **kwargs):
+        return IterableCursor(self._conn.executemany(*args, **kwargs))
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+conn = libsql.connect(
+    database=os.environ["TURSO_DATABASE_URL"],
+    auth_token=os.environ["TURSO_AUTH_TOKEN"],
+)
+conn = IterableConnection(conn)
+
+## Create Checkpoint
+from langgraph.checkpoint.sqlite import SqliteSaver
+checkpointer = SqliteSaver(conn)
+# checkpointer.setup()
+checkpointer.is_setup = True
+
+## React Agent
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 graph_builder = StateGraph(State)
@@ -42,12 +90,12 @@ graph_builder.add_conditional_edges(
 )
 graph_builder.add_edge('tools', 'llmchatbot')
 
-graph = graph_builder.compile()
+graph = graph_builder.compile(checkpointer=checkpointer)
 
 ## Streamlit App
 import streamlit as st
 
-st.title('🔎 Langgraph Chat with memory and Tool Calling')
+st.title('🔎 Langgraph AI Chat with Memory and Tool Calling')
 
 if 'messages' not in st.session_state:
     st.session_state['messages'] = [
@@ -62,7 +110,9 @@ if prompt := st.chat_input("What's up?"):
     with st.chat_message("user"):
         st.markdown(prompt)
     st.session_state.messages.append({"role": "user", "content": prompt})
-    response = graph.invoke({'messages': prompt})
+
+    config = {'configurable': {'thread_id': '1'}}
+    response = graph.invoke({'messages': prompt}, config)
     reply = response['messages'][-1].content
     with st.chat_message('assistant'):
         st.markdown(reply)
