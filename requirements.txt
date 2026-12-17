@@ -4,3 +4,6 @@ langsmith
 python-dotenv
 langchain[google-genai]
 langchain-tavily
+streamlit
+langchain-community
+langchain-groq
